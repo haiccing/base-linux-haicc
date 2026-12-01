@@ -45,13 +45,9 @@ inspect. One line a check, the count last; exit 0 passed, 1 failed.
 9. **A node inside the host**, deployed by a command passed through;
    commands chained through both shortcuts; a URI running through a
    shortcut; an argument with spaces and quotes; the output alone.
-   **Flags**: `--flags help` answered where the command would run,
-   nothing of it executed, through a chain too, by default in natural
-   language; `--flags feedback <text>` recorded where the command would
-   run, nothing of it executed, answered with its request's id and read
-   back from the request layer, asked directly too; a flag that is none,
-   help not on the last command, feedback with no text or where `haici`
-   is not: not run, exit 1, said why.
+   **Flags**: a flag that is none: not run, exit 1, said why
+   (`--flags help`, `--flags feedback <text>` come back with the help
+   and haici packages); `haici/feedback` asked directly.
    **Scripts**: the host's package's placed by its deploy in
    `<work>/scripts/`, listed by `haicc scripts` with the user's, run by
    name (`haicc/file`). **The registry**: `mrepos/`, the host there by
@@ -99,7 +95,9 @@ brought to the request so far (`base-docs-hdlc`, "Schema migration");
 3. **A command for the mrepos**: what it says printed
    (`haicc/mrepos`: the boot mrepo and the schema registry, the fixture
    its boot hook deployed, before anything was taken in): its types by
-   URI, one type with its fingerprint, loaded again, its validation
+   URI, one type with its fingerprint, its schema attached by the
+   registry's own type and shown by its size (a type the command does
+   not hold), loaded again, its validation
    tests run in it; the install's mrepos by their folders, the warm
    boot's validation tests run in the boot mrepo; a protocol not brought over, an
    argument missing, a flag there is none of: failed, on stderr, exit 1.
@@ -112,6 +110,24 @@ brought to the request so far (`base-docs-hdlc`, "Schema migration");
    refused there, said here; `--raw`.
 6. **Torn down**: the child; the boot again, kept; the machine level,
    `haicc boot/teardown`, and again, a repeat.
+
+## Rings
+
+`SOURCES=<folder> sh test/ring.sh <input>:<package>,...` deploys rings
+in an install made from scratch and runs their validation tests where
+they run: what a test rig runs for the packages it is given, on a
+sources folder it makes for them.
+Nothing is skipped: no sources, or a part missing, fails.
+
+1. **Installed** from the sources given, Bare put in place, booted.
+2. **Each ring**, an argument: the package that defines its mrepo, then
+   its list. The boot component and the schema registry are tested
+   where the boot puts them (`.`, `avro-registry`: fixtures, fixed
+   positions); any other deployed from the boot mrepo (`ring-<n>`). In
+   each, every package of the list has its `validate-in-situ` set run in
+   place, its output kept in `LOG` when given.
+3. **Torn down**: each ring deployed, the install, its folder; nothing
+   left running.
 
 ## A swarm
 

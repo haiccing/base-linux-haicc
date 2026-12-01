@@ -261,41 +261,13 @@ case "$out" in *'"topic":'*) no "no record around it" "$out" ;; *) ok "no record
 out=$(HAICC_OUTPUT=1 haicc host info/get haiccing 2>&1); is $? 0 "HAICC_OUTPUT=1: the same"
 case "$out" in *'"topic":'*) no "no record around it, HAICC_OUTPUT=1" "$out" ;; *) ok "no record around it, HAICC_OUTPUT=1" ;; esac
 
-# 9a. flags: --flags help on a command answers it where it would run,
-# nothing of it executed; a flag that is none, or help not on the last
-# command: nothing run, exit 1, said why
-out=$(haicc --output host crud/read swarms --flags help 2>&1); is $? 0 "haicc host crud/read swarms --flags help: answered, exit 0"
-has "$out" '"help":"crud/read swarms"' "the command as understood"
-has "$out" '"door":"taken here, now"' "the door's answer, here and now"
-has "$out" '"more":"info/get haiccing/base-package-crud/read"' "where to read more: its page, its keywords in full form"
-out=$(haicc --output . boot/teardown host --flags help 2>&1); has "$out" '"door":"taken here, now"' "haicc . boot/teardown host --flags help: answered"
-is "$(running | wc -l | tr -d ' ')" 3 "nothing of it executed: the host and its node still running"
-out=$(haicc --output host haicc peer-1 crud/read . --flags help 2>&1); has "$out" '"door":"refused here: no protocol: crud' "through a chain: answered by the node, where it would run (no crud there)"
+# 9a. flags: a flag that is none: nothing run, exit 1, said why (help,
+# feedback and container come back with the help, haici and container
+# packages)
 out=$(haicc host crud/read swarms --flags nope 2>&1 >/dev/null); is $? 1 "a flag that is none: not run, exit 1"
-is "$out" "haicc: not run: no flag: nope (container, feedback, help, layer, log, physical)" "said why"
-out=$(haicc host --flags help -- crud/read swarms 2>&1 >/dev/null); is "$out" "haicc: not run: help: on the last command only (it rewrites the command it is on)" "help on a command that passes its words on: not the last, not run"
-out=$(haicc host crud/read swarms --flags help 2>&1); has "$out" "To run it: crud/read swarms" "by default its answer in natural language, a line each"
-hasnt "$out" '"topic":' "not the record (--raw for it)"
-# feedback: --flags feedback <text> on any command records it where the
-# command would run, nothing of it executed, answered with its request's
-# id; read back from the request layer (the store), through the chain
-out=$(haicc host crud/read swarms --flags feedback the list is empty, a swarm was expected 2>&1); is $? 0 "haicc host crud/read swarms --flags feedback <text>: recorded, exit 0"
-id=$(printf '%s\n' "$out" | sed -n 's/^Feedback on crud\/read swarms recorded: request \([0-9a-f-]*\)\.$/\1/p')
-[ -n "$id" ] && ok "answered in natural language: the command as understood, its request's id" || no "answered in natural language: the command as understood, its request's id" "$out"
-# (its record in request/done, a topic: at its address, its offset; how it
-# is stored no part of it)
-has "$out" "To read it back: crud/read \"done/*[@offset=$id]\" --flags layer=request" "the command to read it back, as typed after the position"
-out=$(haicc --output host crud/read "done/*[@offset=$id]" --flags layer=request 2>&1); is $? 0 "read back: haicc host crud/read \"done/*[@offset=<id>]\" --flags layer=request"
-has "$out" '"protocol":"haici","action":"feedback","uri":["main","swarms"],"args":["the list is empty, a swarm was expected","crud/read"]' "its record: haici/feedback at the command's URI, the text, then the command"
-has "$out" '"rewritten":"feedback"' "made by the flag"
-has "$out" "\"output\":{\"feedback\":\"recorded\",\"on\":\"crud/read swarms\",\"id\":\"$id\"" "its answer kept with it"
-out=$(haicc --output host crud/read "done/*[value/value/protocol='haici']" --flags layer=request 2>&1); has "$out" "\"offset\":$id" "all the feedback there: the request layer read by protocol"
-out=$(haicc --output . boot/teardown host --flags feedback do not, it is in use 2>&1); has "$out" '"on":"boot/teardown host"' "haicc . boot/teardown host --flags feedback <text>: recorded at the root"
-is "$(running | wc -l | tr -d ' ')" 3 "nothing of it executed: the host and its node still running"
+is "$out" "haicc: not run: no flag: nope (layer, log, physical)" "said why"
+# haici asked directly: feedback recorded where the command would run
 out=$(haicc --output host haici/feedback swarms "asked directly" crud/read 2>&1); has "$out" '"on":"crud/read swarms"' "asked directly: haicc host haici/feedback swarms <text> crud/read"
-out=$(haicc host crud/read swarms --flags feedback 2>&1 >/dev/null); is $? 1 "feedback with no text: not run, exit 1"
-is "$out" "haicc: not run: feedback: its text follows it (--flags feedback <text>)" "said why"
-out=$(haicc host haicc peer-1 crud/read . --flags feedback hm 2>&1 >/dev/null); is "$out" "haicc: not run: feedback: no protocol haici here" "through a chain to an mrepo without haici (the runtime alone): not run, said"
 
 # 9b. structure in main: nodes created, read and deleted with crud; at the
 # root (the boot mrepo: crud active from its boot) and in the host (behind
@@ -382,7 +354,7 @@ has "$out" '"run":false' "completed, not failed: not run"
 has "$out" '"event":"request.flag"' "each reason a warning in its log"
 hasnt "$out" '"event":"crud.read.' "nothing of the command executed"
 out=$(haicc --raw host --flags nope log=verbose -- crud/read . 2>&1); is "$?" "1" "a flag there is none of, before the --: that step not run, exit 1"
-has "$out" '"why":["no flag: nope (container, feedback, help, layer, log, physical)"]' "said why"
+has "$out" '"why":["no flag: nope (layer, log, physical)"]' "said why"
 hasnt "$out" '"event":"crud.read.' "the command after it not sent on"
 out=$(haicc host --flags log=debug crud/read . 2>&1 >/dev/null); is "$?" "1" "a list not closed where a command follows: exit 1"
 has "$out" "no command after the flags of haicc (-- closes a flag list, the command follows it)" "said: only -- or the end of the command closes a list"
@@ -518,12 +490,6 @@ has "$out" '"context":"haiccing/base-package-boot","packages":["haiccing/base-pa
 has "$out" '{"keyword":"haiccing/base-package-haicc/config"' "the host's protocol among them: in the store, documented"
 has "$(haicc --output docs info/get howto 2>&1)" '"context":"haiccing/base-component-docs"' "a short keyword its own package has: its own, the docs mrepo answering about itself"
 has "$(haicc --output host info/get howto 2>&1)" '"keyword":"haiccing/base-component-haicc/howto","context":"haiccing/base-component-haicc"' "the same short keyword asked of the host: its own package's, context help"
-# feedback on the documentation, where it is read: recorded in the docs
-# mrepo's own request log, read back there
-out=$(haicc docs info/get haiccing/base-docs-hdlc/validation --flags feedback unclear: which state holds a request? 2>&1); is $? 0 "haicc docs info/get <keywords> --flags feedback <text>: recorded at the docs mrepo"
-id=$(printf '%s\n' "$out" | sed -n 's/^Feedback on info\/get haiccing\/base-docs-hdlc\/validation recorded: request \([0-9a-f-]*\)\.$/\1/p')
-[ -n "$id" ] && ok "answered with its request's id" || no "answered with its request's id" "$out"
-out=$(haicc --output docs crud/read "done/*[@offset=$id]" --flags layer=request 2>&1); has "$out" '"protocol":"haici","action":"feedback","uri":["main","haiccing/base-docs-hdlc/validation"]' "read back there: haici/feedback at the keywords' URI"
 # its build: removed at shutdown, built again at initialise
 haicc --output docs service/stop >/dev/null 2>&1; out=$(haicc --output docs service/shutdown 2>&1); has "$out" '"state":"booted"' "haicc docs service/shutdown: shut down, its shutdown hook run"
 out=$(haicc --output docs info/get 2>&1 >/dev/null); has "$out" "no info extracted in this mrepo yet" "its build removed (info/clear)"
