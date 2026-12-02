@@ -121,7 +121,7 @@ out=$(haicc avro-registry runtime/run . "packages/$HAICC_ORG/base-component-avro
 has "$out" "Passed: /test/validate-in-situ" "passed"
 out=$(haicc . runtime/run . "packages/$HAICC_ORG/base-package-warm-boot/test/validate-in-situ" 2>&1); is $? 0 "the warm boot's validation tests, run in the boot mrepo"
 has "$out" "Passed: /test/validate-in-situ" "passed"
-out=$(haicc . crud/read . 2>&1); is $? 1 "a protocol not brought to the request yet: failed, exit 1"
+out=$(haicc . crud/read . 2>&1); is $? 1 "a protocol the boot mrepo does not link: failed, exit 1"
 has "$out" "haicc: Refused, nothing run." "said on stderr: refused"
 has "$out" "no protocol: crud (" "and why"
 out=$(haicc . boot/deploy 2>&1); is $? 1 "what an action needs and is not given: exit 1"
