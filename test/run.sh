@@ -261,9 +261,10 @@ case "$out" in *'"topic":'*) no "no record around it" "$out" ;; *) ok "no record
 out=$(HAICC_OUTPUT=1 haicc host info/get haiccing 2>&1); is $? 0 "HAICC_OUTPUT=1: the same"
 case "$out" in *'"topic":'*) no "no record around it, HAICC_OUTPUT=1" "$out" ;; *) ok "no record around it, HAICC_OUTPUT=1" ;; esac
 
-# 9a. flags: a flag that is none: nothing run, exit 1, said why (help,
-# feedback and container come back with the help, haici and container
-# packages)
+# 9a. flags: a flag that is none: nothing run, exit 1, said why
+# (container comes back with the container package; feedback is back
+# with haici, answered in words now: the JSON expect below is stale,
+# brought up to date when this script comes back after the migration)
 out=$(haicc host crud/read swarms --flags nope 2>&1 >/dev/null); is $? 1 "a flag that is none: not run, exit 1"
 is "$out" "haicc: not run: no flag: nope (layer, log, physical)" "said why"
 # haici asked directly: feedback recorded where the command would run
@@ -481,7 +482,7 @@ has "$out" '{"keyword":"haiccing/base-docs-vision","oneliner":"' "vision"
 has "$(haicc --output docs info/get haiccing/base-docs-hdlc/validation 2>&1)" '"title":"Validation"' "haicc docs info/get haiccing/base-docs-hdlc/validation: a section of how work is done"
 has "$(haicc --output docs info/get haiccing/base-docs-package/mrepo/request 2>&1)" '"title":"/request"' "haiccing/base-docs-package/mrepo/request: a layer at run time, in the package specification"
 has "$(haicc --output docs info/get haiccing/base-package-info/get 2>&1)" '"title":"get"' "haiccing/base-package-info/get: the info protocol's action, documented there too"
-has "$(haicc --output docs info/get haiccing/base-package-boot/deploy 2>&1)" '"keyword":"haiccing/base-package-boot/deploy","context":"haiccing/base-package-boot"' "haiccing/base-package-boot/deploy: a package the docs mrepo does not run, documented from the install's store (documents: store), read in its context, said"
+has "$(haicc --output docs info/get haiccing/base-package-boot/deploy 2>&1)" '"keyword":"haiccing/base-package-boot/deploy","context":"haiccing/base-package-boot"' "haiccing/base-package-boot/deploy: a package the docs mrepo does not run, documented from the install's sources (documents: sources), read in its context, said"
 has "$(haicc --output docs info/get base-package-boot deploy 2>&1)" '"context":"haiccing/base-package-boot"' "its name alone, unique here: the same context"
 out=$(haicc --output docs info/get config 2>&1)
 has "$out" '"keyword":"config","choices":[' "a short keyword several packages have (not the docs mrepo's own): a choice each"

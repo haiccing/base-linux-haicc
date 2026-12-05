@@ -46,8 +46,8 @@ inspect. One line a check, the count last; exit 0 passed, 1 failed.
    commands chained through both shortcuts; a URI running through a
    shortcut; an argument with spaces and quotes; the output alone.
    **Flags**: a flag that is none: not run, exit 1, said why
-   (`--flags help`, `--flags feedback <text>` come back with the help
-   and haici packages); `haici/feedback` asked directly.
+   (`--flags feedback <text>` comes back with the haici package);
+   `haici/feedback` asked directly.
    **Scripts**: the host's package's placed by its deploy in
    `<work>/scripts/`, listed by `haicc scripts` with the user's, run by
    name (`haicc/file`). **The registry**: `mrepos/`, the host there by
@@ -58,7 +58,7 @@ inspect. One line a check, the count last; exit 0 passed, 1 failed.
    organisations, a package's pages in its context, its name in front; a
    short keyword, the mrepo's own package's, else a choice of the
    packages that have it, each kept apart. **The docs mrepo**: every
-   package in the install's store documented; its build removed at
+   package the install's sources offer documented; its build removed at
    `shutdown`, built again at `initialise`, a repeat adding what is
    new.
 10. **Torn down**: the node; the service stopped, its boot protocol
@@ -100,14 +100,26 @@ brought to the request so far (`base-docs-hdlc`, "Schema migration");
    not hold), loaded again, its validation
    tests run in it; the install's mrepos by their folders, the warm
    boot's validation tests run in the boot mrepo; a protocol not brought over, an
-   argument missing, a flag there is none of: failed, on stderr, exit 1.
+   argument missing, a flag there is none of: failed, on stderr, exit 1;
+   `--flags help` on a deploy: explained in words, where it stands (no
+   service, nothing there) and what is offered there, nothing deployed;
+   `--flags feedback` on a deploy: recorded, said in words, nothing
+   deployed, read back with `haici/read`.
 4. **A child deployed from the runtime package**, `haicc . boot/deploy
    rt ...`: what it says, its commission done, its service started; in
-   the install's registry; deployed again, a repeat.
+   the install's registry; deployed again, a repeat; `help` at a URI
+   with no command: a position with nothing there, the link described,
+   an action offered a line;
+   through the link, said and the command to ask there; the child's
+   root, sent on; a request's record at the request layer.
 5. **Commands at its position**, sent on: its validation tests run in
    it (`runtime/run ... validate-in-situ`), its info, its service;
    `--request`, the whole request, the request it became linked;
-   refused there, said here; `--raw`.
+   refused there, said here; `--flags help` sent on with its words, the
+   child's door answering by its service state, the command not run;
+   `--flags feedback` sent on and `haici/feedback` asked directly, both
+   recorded there, neither run, read back with `haici/read` there;
+   `--raw`.
 6. **Torn down**: the child; the boot again, kept; the machine level,
    `haicc boot/teardown`, and again, a repeat.
 
@@ -171,7 +183,8 @@ folder too; `--keep` leaves both.
 
 ## Splectral
 
-`sh test/splectral.sh` (`--keep` as above) tries Splectral, an app platform, with a
+`sh test/splectral.sh` (`--keep` as above; to be rewritten for a
+component as one package (decided 2026-12-03 with SPLectral's stage 1, not built: its build parked after the dev tooling)) tries Splectral, an app platform, with a
 component, end to end, in a temporary folder removed after: the docs
 mrepo and Splectral deployed; the help viewer installed in two halves
 (`boot/deploy help haiccing/base-package-service`, then `splectral/install
@@ -197,12 +210,15 @@ splectral packages' and the workbench's bundles in the sources.
 ## How-tos
 
 `sh test/howtos.sh [--keep] [<org>/<package>/<name>...]` runs every
-how-to with a script (or those named) where it is installed: an install
-in a temporary folder, a how-to's boot deployed in it at `howtos`
+how-to of the active packages with a script (or those named): an install
+in a temporary folder, the runner deployed in it at `howtos`
 (`haiccing/base-package-howto`), each how-to run through with `howto/run
-. <key>`, one after the other, each throwing the scene away first; what
-did not pass printed under it, as the runner says it. One that needs
-Docker (`# needs: docker`) is skipped, with the reason, when no daemon
-answers. The scene thrown away last, torn down, nothing left running, no
-container left. Each how-to timed. It needs the splectral packages'
-bundles in the sources, for Splectral's how-tos.
+. <key>`, one after the other, each in a scene of its own deployed fresh
+below the runner (`howtos-scene`); what did not pass printed under it,
+as the runner says it. Skipped, each with why: a how-to whose script
+names a parked package (`tools/lib/parked.js`), those not yet runnable
+(the install's own boot mrepo, a howtos node: stage 2; crud's `notes`,
+no package laying `notes`), one that needs Docker (`# needs: docker`)
+when no daemon answers. After the last, the scene thrown away and the
+install's mrepos exactly the boot, the registry and the runner; torn
+down, nothing left running, no container left. Each how-to timed.
