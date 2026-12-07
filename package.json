@@ -6,5 +6,12 @@
   "scripts": {
     "build": "sh build.sh",
     "test": "sh test/core.sh"
+  },
+  "status": "dormant",
+  "pending": [],
+  "signoff": {
+    "package": null,
+    "integration": null,
+    "regression": null
   }
 }
