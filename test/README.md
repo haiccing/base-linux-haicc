@@ -123,24 +123,6 @@ brought to the request so far (`base-docs-hdlc`, "Schema migration");
 6. **Torn down**: the child; the boot again, kept; the machine level,
    `haicc boot/teardown`, and again, a repeat.
 
-## Rings
-
-`SOURCES=<folder> sh test/ring.sh <input>:<package>,...` deploys rings
-in an install made from scratch and runs their validation tests where
-they run: what a test rig runs for the packages it is given, on a
-sources folder it makes for them.
-Nothing is skipped: no sources, or a part missing, fails.
-
-1. **Installed** from the sources given, Bare put in place, booted.
-2. **Each ring**, an argument: the package that defines its mrepo, then
-   its list. The boot component and the schema registry are tested
-   where the boot puts them (`.`, `avro-registry`: fixtures, fixed
-   positions); any other deployed from the boot mrepo (`ring-<n>`). In
-   each, every package of the list has its `validate-in-situ` set run in
-   place, its output kept in `LOG` when given.
-3. **Torn down**: each ring deployed, the install, its folder; nothing
-   left running.
-
 ## A swarm
 
 `sh test/swarm.sh` (`--keep` as above) tries a swarm on one host, end to
