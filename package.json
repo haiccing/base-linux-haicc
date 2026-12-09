@@ -12,7 +12,7 @@
     "test/*.sh, the released world's tests (known-issues): their release layout is the old one (releases/download/r-<commit>, \"fetched (<tag>)\"); not run, brought over later."
   ],
   "signoff": {
-    "package": null,
+    "package": { "date": "2026-12-09", "commit": "7b1b05f32b66e34522fbfbadf0fe315e9e3c3af8" },
     "integration": null,
     "regression": null
   }
