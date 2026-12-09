@@ -7,8 +7,10 @@
     "build": "sh build.sh",
     "test": "sh test/core.sh"
   },
-  "status": "dormant",
-  "pending": [],
+  "status": "active",
+  "pending": [
+    "test/*.sh, the released world's tests (known-issues): their release layout is the old one (releases/download/r-<commit>, \"fetched (<tag>)\"); not run, brought over later."
+  ],
   "signoff": {
     "package": null,
     "integration": null,

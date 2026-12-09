@@ -12,14 +12,14 @@
 #                                     against its pin; that folder linked
 #                                     (third-party: the same)
 #   haicc sources download <org>...   an organisation's packages fetched
-#                                     over https from their releases into
-#                                     the same folder: its manifest (an
-#                                     asset of the latest release of its
-#                                     documentation package, base-docs-
-#                                     <platform>: haiccing's base-docs-haicc),
-#                                     then each package's bundle and addons
-#                                     from its own release (r-<commit>),
-#                                     each checked against the manifest
+#                                     over https from its release into the
+#                                     same folder: the latest release of its
+#                                     documentation package (base-docs-
+#                                     <platform>: haiccing's base-docs-haicc)
+#                                     carries its manifest, each package's
+#                                     bundle (<package>.bundle) and the
+#                                     addons (addons.tar); each checked
+#                                     against the manifest
 #                                     (sha256); the manifest written last;
 #                                     github:<org> registered, in the
 #                                     external list
@@ -69,28 +69,26 @@ download_bare () {
   echo "bare: downloaded, as pinned ($BARE_VERSION, $BARE_PLATFORM)"
 }
 
-# Where the releases are: $HAICC_RELEASES/<org>/<package>/releases/
-# download/<tag>/<file>, as on GitHub (another base, a file:// one, for a
+# Where the releases are: $HAICC_RELEASES/<org>/<repository>/releases/
+# latest/download/<file>, as on GitHub (another base, a file:// one, for a
 # test).
 releases=${HAICC_RELEASES:-https://github.com}
-# The repository whose latest release carries an organisation's manifest:
+# The repository whose latest release carries an organisation's packages:
 # its documentation package, base-docs-<platform>; haicc's own, base-docs-haicc.
 manifest_repo () { case "$1" in "$HAICC_ORG") echo base-docs-haicc ;; *) echo "base-docs-$1" ;; esac; }
 sha256_of () { sha256sum "$1" | cut -d' ' -f1; }
 
-# The manifest, as tools/release.js writes it (two spaces a level): a line
-# a package (P <name> <file> <sha256> <commit>), then a line an addon
-# (A <sha256>).
+# The manifest (two spaces a level): a line a package (P <name> <file>
+# <sha256>), then a line an addon (A <sha256>).
 entries () {
   awk '
-    /^    "[^"]+": \{$/ { split($0, q, "\""); name = q[2]; file = ""; sha = ""; commit = ""; inadd = 0; next }
+    /^    "[^"]+": \{$/ { split($0, q, "\""); name = q[2]; file = ""; sha = ""; inadd = 0; next }
     inadd && /^      \]/ { inadd = 0; next }
     inadd { split($0, q, "\""); adds = adds " " q[2]; next }
     /^      "file": / { split($0, q, "\""); file = q[4] }
     /^      "sha256": / { split($0, q, "\""); sha = q[4] }
-    /^      "commit": / { split($0, q, "\""); commit = q[4] }
     /^      "addons": \[$/ { inadd = 1; adds = "" }
-    /^    \}/ { print "P", name, file, sha, commit; n = split(adds, a, " "); for (i = 1; i <= n; i++) print "A", a[i]; adds = "" }
+    /^    \}/ { print "P", name, file, sha; n = split(adds, a, " "); for (i = 1; i <= n; i++) print "A", a[i]; adds = "" }
   ' "$1"
 }
 
@@ -105,28 +103,27 @@ download_org () {
   fetch "$url" "$tmp/manifest.json" || { rm -rf "$tmp"; fail "could not fetch the manifest: $url" 3; }
   entries "$tmp/manifest.json" > "$tmp/entries"
   grep -q '^P ' "$tmp/entries" || { rm -rf "$tmp"; fail "the manifest names no package: $url" 3; }
-  name=; tar_=
-  while read -r kind a b c d; do
+  base=$releases/$org/$(manifest_repo "$org")/releases/latest/download
+  name=; got=no
+  while read -r kind a b c; do
     if [ "$kind" = P ]; then
-      name=$a; pkg=${a#*/}; to=$own/$b; tag=r-$(printf '%.7s' "$d"); base=$releases/$org/$pkg/releases/download/$tag
+      name=$a; pkg=${a#*/}; to=$own/$b
       if [ -f "$to" ] && [ "$(sha256_of "$to")" = "$c" ]; then echo "$name: there"
       else
         fetch "$base/$pkg.bundle" "$to.part" || { rm -rf "$tmp" "$to.part"; fail "could not fetch $name: $base/$pkg.bundle" 3; }
         [ "$(sha256_of "$to.part")" = "$c" ] || { rm -rf "$tmp" "$to.part"; fail "$name: not as the manifest says (sha256): $base/$pkg.bundle" 3; }
-        mv "$to.part" "$to"; echo "$name: fetched ($tag)"
+        mv "$to.part" "$to"; echo "$name: fetched"
       fi
-      tar_=$base/$pkg-addons.tar; got=no
     else
       [ -f "$own/addons/$a" ] && [ "$(sha256_of "$own/addons/$a")" = "$a" ] && continue
       if [ "$got" = no ]; then
-        fetch "$tar_" "$tmp/addons.tar" || { rm -rf "$tmp"; fail "could not fetch $name's addons: $tar_" 3; }
-        mkdir -p "$tmp/x"; tar -xf "$tmp/addons.tar" -C "$tmp/x" --no-same-owner || { rm -rf "$tmp"; fail "$name's addons could not be unpacked: $tar_" 3; }
+        fetch "$base/addons.tar" "$tmp/addons.tar" || { rm -rf "$tmp"; fail "could not fetch the addons: $base/addons.tar" 3; }
+        mkdir -p "$tmp/x"; tar -xf "$tmp/addons.tar" -C "$tmp/x" --no-same-owner || { rm -rf "$tmp"; fail "the addons could not be unpacked: $base/addons.tar" 3; }
         got=yes
       fi
-      [ -f "$tmp/x/addons/$a" ] && [ "$(sha256_of "$tmp/x/addons/$a")" = "$a" ] || { rm -rf "$tmp"; fail "$name: an addon missing or not as named (sha256): $a in $tar_" 3; }
+      [ -f "$tmp/x/addons/$a" ] && [ "$(sha256_of "$tmp/x/addons/$a")" = "$a" ] || { rm -rf "$tmp"; fail "$name: an addon missing or not as named (sha256): $a in $base/addons.tar" 3; }
       cp "$tmp/x/addons/$a" "$own/addons/$a.part" && mv "$own/addons/$a.part" "$own/addons/$a"
     fi
-    [ "$kind" = P ] && rm -rf "$tmp/x"
   done < "$tmp/entries"
   mv "$tmp/manifest.json" "$own/$org/manifest.json"
   rm -rf "$tmp"
