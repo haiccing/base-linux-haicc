@@ -13,7 +13,7 @@
     "base-component-node not in packages (its repository deleted, no release of its own): an install made with this installer lacks it, and the released base-package-swarm, which deploys it, fails at swarm/create until a base-package-swarm deploying base-component-peer is released (CPI's backlog, component-node-drop)."
   ],
   "signoff": {
-    "package": { "date": "2026-12-09", "commit": "7b1b05f32b66e34522fbfbadf0fe315e9e3c3af8" },
+    "package": { "date": "2026-12-16", "commit": "cfdb992d17dbbb5f2ee90683fa568978511d6fa3" },
     "integration": { "date": "2026-12-09", "commit": "7b1b05f32b66e34522fbfbadf0fe315e9e3c3af8" },
     "regression": null
   }
