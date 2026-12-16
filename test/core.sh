@@ -61,31 +61,59 @@ has "$(haicc sources)" "github:$HAICC_ORG (in sources.list, not read: the instal
 
 # 1b. the download, the boundary process: haiccing's packages from a copy
 # of the releases' layout made from the sources (HAICC_RELEASES, file://),
-# into a home of its own; its manifest an asset of base-docs-haicc's latest
-# release, each package at its own release, r-<its commit>, with its addons
+# into a home of its own; each package the install lists from its own
+# latest release, <org>/<package>/releases/latest/download/: its entry
+# (<package>.json, the sources' manifest's), its bundle, its addons
+# (addons.tar), as bin/haicc-sources reads them
 rel=$T/releases
-(cd "$SOURCES" && tar -cf "$T/addons.tar" addons)
-mkdir -p "$rel/$HAICC_ORG/base-docs-haicc/releases/latest/download"
-cp "$SOURCES/$HAICC_ORG/manifest.json" "$rel/$HAICC_ORG/base-docs-haicc/releases/latest/download/"
-sed -n 's/^      "file": "\(.*\)",$/\1/p; s/^      "commit": "\(.......\).*/\1/p' "$SOURCES/$HAICC_ORG/manifest.json" | paste - - > "$T/released"
-while read -r f c; do
-  p=$(basename "$f" .bundle); d=$rel/$(dirname "$f")/$p/releases/download/r-$c
-  # (the addons' tar linked, not copied 30 times; a bundle copied: one is
-  # changed below, never the sources')
-  mkdir -p "$d"; cp "$SOURCES/$f" "$d/"; ln "$T/addons.tar" "$d/$p-addons.tar" 2>/dev/null || cp "$T/addons.tar" "$d/$p-addons.tar"
+sed -n 's/^      "file": "\(.*\)",$/\1/p' "$SOURCES/$HAICC_ORG/manifest.json" > "$T/released"
+while read -r f; do
+  name=${f%.bundle}; p=${name#*/}; dl=$rel/$HAICC_ORG/$p/releases/latest/download
+  mkdir -p "$dl/x/addons"
+  # its entry: the manifest's, four spaces less
+  awk -v n="    \"$name\": {" '$0 == n { on = 1; print "{"; next } on && /^    \}/ { print "}"; exit } on { sub(/^    /, ""); print }' "$SOURCES/$HAICC_ORG/manifest.json" > "$dl/$p.json"
+  # (a bundle copied: one is changed below, never the sources')
+  cp "$SOURCES/$f" "$dl/"
+  sed -n 's/^    "\([0-9a-f]\{64\}\)",\{0,1\}$/\1/p' "$dl/$p.json" | while read -r a; do cp "$SOURCES/addons/$a" "$dl/x/addons/"; done
+  tar -cf "$dl/addons.tar" -C "$dl/x" addons; rm -rf "$dl/x"
 done < "$T/released"
 sh "$pkg/haicc-install.sh" --home="$T/dl" --bin="$T/dlbin" >/dev/null 2>&1
+cmp -s "$T/dl/packages" "$pkg/packages" && ok "the install's packages: the package's list, beside pins" || no "the install's packages: the package's list, beside pins"
+# the test install's list: every package of the sources' manifest
+sed 's/\.bundle$//' "$T/released" > "$T/dl/packages"
 out=$(HAICC_RELEASES=file://$rel "$T/dlbin/haicc" sources download "$HAICC_ORG" 2>&1)
-is $? 0 "haicc sources download $HAICC_ORG: its packages fetched from their releases, checked"
-same=yes; while read -r f c; do cmp -s "$SOURCES/$f" "$T/dl/sources/$f" || same=no; done < "$T/released"
+is $? 0 "haicc sources download $HAICC_ORG: the packages it lists fetched, each from its own release, checked"
+same=yes; while read -r f; do cmp -s "$SOURCES/$f" "$T/dl/sources/$f" || same=no; done < "$T/released"
 is "$same" yes "every bundle there, as the manifest says"
-cmp -s "$T/dl/sources/$HAICC_ORG/manifest.json" "$SOURCES/$HAICC_ORG/manifest.json" && ok "the manifest written, as published" || no "the manifest written, as published"
+cmp -s "$T/dl/sources/$HAICC_ORG/manifest.json" "$SOURCES/$HAICC_ORG/manifest.json" && ok "the manifest composed from the entries, as the sources' (the install listing its packages)" || no "the manifest composed from the entries, as the sources' (the install listing its packages)"
 is "$(cat "$T/dl/external.list")" "github:$HAICC_ORG" "where it came from: in the external list only"
 is "$(cat "$T/dl/sources.list")" "folder:$T/dl/sources" "the internal list: the folder it filled, only"
+# a listed package with no release of its own: skipped, said, not stopping
+echo "$HAICC_ORG/base-no-release" >> "$T/dl/packages"
+out=$(HAICC_RELEASES=file://$rel "$T/dlbin/haicc" sources download "$HAICC_ORG" 2>&1)
+is $? 0 "a listed package with no release: not stopping"
+has "$out" "$HAICC_ORG/base-no-release: no release, skipped" "said: skipped"
+cmp -s "$T/dl/sources/$HAICC_ORG/manifest.json" "$SOURCES/$HAICC_ORG/manifest.json" && ok "the manifest without it, the rest as before" || no "the manifest without it, the rest as before"
+# over http: a 404 the same (python3's http.server over the copy, where
+# there is one); any other failure, the network refusing, stops it
+if command -v python3 >/dev/null 2>&1; then
+  port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+  python3 -m http.server "$port" --bind 127.0.0.1 --directory "$rel" >/dev/null 2>&1 &
+  web=$!
+  i=0; while ! curl -s -o /dev/null "http://127.0.0.1:$port/" && [ "$i" -lt 50 ]; do sleep 0.1 2>/dev/null || sleep 1; i=$((i + 1)); done
+  out=$(HAICC_RELEASES=http://127.0.0.1:$port "$T/dlbin/haicc" sources download "$HAICC_ORG" 2>&1)
+  is $? 0 "over http, a listed package's entry answering 404: not stopping"
+  has "$out" "$HAICC_ORG/base-no-release: no release, skipped" "said: skipped"
+  kill "$web" 2>/dev/null; wait "$web" 2>/dev/null
+else
+  no "over http, a listed package's entry answering 404: not run" "python3 is needed (its http.server)"; no "said: skipped" "not run"
+fi
+out=$(HAICC_RELEASES=http://127.0.0.1:9 "$T/dlbin/haicc" sources download "$HAICC_ORG" 2>&1)
+is $? 3 "the network refusing (not a 404): stopped, exit 3"
+has "$out" "could not fetch $HAICC_ORG/" "said"
 # a bundle not as its manifest says: refused at the boundary, not kept
-tag=r-$(sed -n "s|^$HAICC_ORG/$APP_PACKAGE.bundle\t||p" "$T/released")
 rm "$T/dl/sources/$HAICC_ORG/$APP_PACKAGE.bundle"
-printf x >> "$rel/$HAICC_ORG/$APP_PACKAGE/releases/download/$tag/$APP_PACKAGE.bundle"
+printf x >> "$rel/$HAICC_ORG/$APP_PACKAGE/releases/latest/download/$APP_PACKAGE.bundle"
 out=$(HAICC_RELEASES=file://$rel "$T/dlbin/haicc" sources download "$HAICC_ORG" 2>&1)
 is $? 3 "a bundle not as its manifest says: refused, exit 3"
 has "$out" "not as the manifest says (sha256)" "said"

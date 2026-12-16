@@ -1,14 +1,15 @@
 #!/bin/sh
-# build.sh: the installer written, haicc-install.sh, from bin/ and pins.
+# build.sh: the installer written, haicc-install.sh, from bin/, pins and
+# packages.
 # One file that carries the scripts inside itself, so an install is one
-# download or one copy. Run after any change to bin/ or pins; the test
-# checks the installer is the one this writes.
+# download or one copy. Run after any change to bin/, pins or packages;
+# the test checks the installer is the one this writes.
 #   sh build.sh [<out>]        (default: haicc-install.sh beside this)
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 out=${1:-$here/haicc-install.sh}
 end=HAICC_INSTALL_FILE_END
-for f in "$here"/bin/* "$here/pins"; do
+for f in "$here"/bin/* "$here/pins" "$here/packages"; do
   if grep -Fxq "$end" "$f"; then echo "build.sh: $f holds the line $end" >&2; exit 1; fi
 done
 {
@@ -22,9 +23,10 @@ done
 #              ($HAICC_HOME, else ~/.haicc)
 #     --bin    where the command is registered, a folder on the PATH
 #              (/usr/local/bin when it can be written, else ~/.local/bin)
-# It carries the scripts and the pins only. Nothing is fetched: the sources
-# and Bare come next (haicc sources ..., haicc prereq). Run again, it
-# replaces the scripts and the pins and keeps everything else.
+# It carries the scripts, the pins and the list of the packages it takes
+# (packages) only. Nothing is fetched: the sources and Bare come next
+# (haicc sources ..., haicc prereq). Run again, it replaces the scripts,
+# the pins and the list and keeps everything else.
 set -eu
 home=${HAICC_HOME:-$HOME/.haicc}
 bin=
@@ -52,9 +54,11 @@ HEAD
     cat "$f"
     printf '%s\n' "$end"
   done
-  printf "cat > \"\$home/pins\" <<'%s'\n" "$end"
-  cat "$here/pins"
-  printf '%s\n' "$end"
+  for n in pins packages; do
+    printf "cat > \"\$home/%s\" <<'%s'\n" "$n" "$end"
+    cat "$here/$n"
+    printf '%s\n' "$end"
+  done
   cat <<'TAIL'
 chmod +x "$home/bin/haicc"
 . "$home/pins"

@@ -20,10 +20,10 @@ inspect. One line a check, the count last; exit 0 passed, 1 failed.
 4. **The sources**: a folder linked, listed before https; a folder that
    is not there.
 5. **The prerequisites**: a check changes nothing; `haicc prereq` unpacks
-   the pinned Bare from the sources and records its hash; there next time.
-   Bare chosen by machine: every pinned platform's in the sources; an
+   Bare from the sources and records its hash; there next time.
+   Bare chosen by machine: every platform's in the sources; an
    `aarch64` machine (`uname` answering as one would) chooses
-   `linux-arm64`'s, a platform not pinned is said.
+   `linux-arm64`'s, a platform not among them is said.
    From here the command is the app: its usage whole; no such command; a
    URI with no command after it; `haicc boot` alone; `--output` without a
    URI; no boot mrepo yet (a teardown then a repeat, a warning); the backup off and on; a folder linked twice
@@ -82,11 +82,14 @@ brought to the request so far (`base-docs-hdlc`, "Schema migration");
    `github:` line written into `sources.list`, as an install made
    before has it: said not read. **The download** into a home of its
    own, from a copy of the releases' layout made from the sources
-   (`HAICC_RELEASES`, `file://`): every bundle as the manifest says, the
-   manifest written, `github:haiccing` in the external list only, the
-   internal list the folder it filled only; a bundle not as its
-   manifest says refused, not kept. An mrepo command before the
-   boot says what is missing.
+   (`HAICC_RELEASES`, `file://`), each package its own latest release:
+   the install's packages the package's list; every bundle as its entry
+   says, the manifest composed from the entries, as the sources',
+   `github:haiccing` in the external list only, the internal list the
+   folder it filled only; a listed package with no release skipped,
+   said, over `file://` and, with `python3`, an HTTP 404; the network
+   refusing stops it; a bundle not as its entry says refused, not kept.
+   An mrepo command before the boot says what is missing.
 2. **The boot**, `haicc boot/deploy`, the `github:` line in
    `sources.list`: booted, so handed folders only (the boot refuses a
    `github:` source); a program, a line a step (the boot mrepo built,

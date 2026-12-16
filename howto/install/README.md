@@ -11,7 +11,7 @@ local folder, which installs offline and repeats exactly.
 **At the machine**: these steps install the `haicc` command itself, before any mrepo: an `sh` procedure, no `steps.haicc`; run end to end by `test/run.sh`.
 
 ```sh
-# the installer: the scripts and the pins
+# the installer: the scripts, the pins and the list of the packages it takes (packages)
 curl -fsSLO https://github.com/haiccing/base-linux-haicc/releases/latest/download/haicc-install.sh
 sh haicc-install.sh
 # the sources: Bare and the packages downloaded, each checked

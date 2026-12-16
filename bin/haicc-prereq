@@ -5,13 +5,15 @@
 #   haicc prereq --check   checked only, nothing changed
 # A line a prerequisite: ok, or missing with how to get it. Exit 0 when all
 # are there, 3 when one is missing.
-#   platform   this machine's, one Bare is pinned for (the pins: a build
-#              a platform; this machine's chosen)
+#   platform   this machine's, one of Bare's in the pins (a build a
+#              platform; this machine's chosen)
 #   tools      what the scripts use: tar, sha512sum
 #   sources    a folder registered that holds the app: its bundle, with its
 #              organisation's manifest
-#   bare       the pinned Bare, this platform's, in haicc's folder, as
-#              pinned (its tarball's sha512 recorded beside it)
+#   bare       this platform's Bare, in haicc's folder, as in the sources
+#              (its tarball's sha512 recorded beside it): put in place
+#              when the sources' differs; the sources trusted, not
+#              checked again
 set -u
 . "$(dirname "$0")/haicc-lib.sh"
 check=no
@@ -24,7 +26,7 @@ miss () { printf 'missing  %s\n' "$1"; missing=1; }
 
 # platform
 if [ -n "$BARE_FILE" ]; then ok "platform: $BARE_PLATFORM"
-else miss "platform: this is $BARE_PLATFORM, Bare is pinned for $BARE_PLATFORMS"; fi
+else miss "platform: this is $BARE_PLATFORM, Bare is taken for $BARE_PLATFORMS"; fi
 
 # tools
 for t in tar sha512sum; do
@@ -37,25 +39,29 @@ if [ -n "$app" ] && [ -f "$(dirname "$app")/manifest.json" ]; then ok "sources: 
 else miss "sources: no folder registered holds $HAICC_ORG/$APP_PACKAGE.bundle: the platform reads local folders only (haicc sources download $HAICC_ORG, or haicc sources link <folder>)"; fi
 
 # bare
+placed=$HAICC_HOME/bare/tarball.sha512
 if [ -z "$BARE_FILE" ]; then
-  miss "bare: none pinned for $BARE_PLATFORM"
-elif [ -x "$HAICC_BARE" ] && [ -f "$HAICC_HOME/bare/tarball.sha512" ] && [ "$(cat "$HAICC_HOME/bare/tarball.sha512")" = "$BARE_SHA512" ]; then
-  ok "bare: $BARE_VERSION, as pinned"
+  miss "bare: none for $BARE_PLATFORM"
 else
   tarball=$(in_sources "$BARE_FILE")
-  if [ -z "$tarball" ]; then miss "bare: $BARE_FILE in no source (haicc sources download bare, or link a folder that has it)"
-  elif [ "$(sha512_of "$tarball")" != "$BARE_SHA512" ]; then miss "bare: $tarball is not as pinned (sha512)"
-  elif [ "$check" = yes ]; then miss "bare: not put in place yet (haicc prereq)"
+  if [ -z "$tarball" ]; then
+    if [ -x "$HAICC_BARE" ] && [ -f "$placed" ]; then ok "bare: in place ($BARE_FILE in no source)"
+    else miss "bare: $BARE_FILE in no source (haicc sources download bare, or link a folder that has it)"; fi
   else
-    rm -rf "$HAICC_HOME/bare"
-    mkdir -p "$HAICC_HOME/bare"
-    if tar -xzf "$tarball" -C "$HAICC_HOME/bare" --strip-components=1 && [ -f "$HAICC_BARE" ]; then
-      chmod +x "$HAICC_BARE"
-      printf '%s\n' "$BARE_SHA512" > "$HAICC_HOME/bare/tarball.sha512"
-      ok "bare: $BARE_VERSION, put in place from $tarball"
+    sha=$(sha512_of "$tarball")
+    if [ -x "$HAICC_BARE" ] && [ -f "$placed" ] && [ "$(cat "$placed")" = "$sha" ]; then ok "bare: in place, as in the sources"
+    elif [ "$check" = yes ]; then miss "bare: not put in place yet (haicc prereq)"
     else
       rm -rf "$HAICC_HOME/bare"
-      miss "bare: $tarball could not be unpacked"
+      mkdir -p "$HAICC_HOME/bare"
+      if tar -xzf "$tarball" -C "$HAICC_HOME/bare" --strip-components=1 && [ -f "$HAICC_BARE" ]; then
+        chmod +x "$HAICC_BARE"
+        printf '%s\n' "$sha" > "$placed"
+        ok "bare: put in place from $tarball"
+      else
+        rm -rf "$HAICC_HOME/bare"
+        miss "bare: $tarball could not be unpacked"
+      fi
     fi
   fi
 fi

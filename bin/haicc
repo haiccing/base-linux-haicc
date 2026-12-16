@@ -25,13 +25,16 @@ Before anything else, Bare and the sources:
 haicc sources link <folder>                     a local folder linked as a
                                                 source: Bare's runtime and
                                                 the packages come from it
-haicc sources download bare                     Bare's runtime fetched over
-                                                https, checked against its pin
+haicc sources download bare                     Bare's runtime, npm's latest,
+                                                fetched over https, checked
+                                                against the registry's
+                                                integrity
 haicc sources download <org>...                 an organisation's packages
-                                                fetched over https from their
-                                                releases, checked against its
-                                                manifest ($HAICC_ORG, and each
-                                                platform's)
+                                                the install lists (packages),
+                                                fetched over https, each from
+                                                its own release, checked
+                                                against its entry ($HAICC_ORG,
+                                                and each platform's)
 haicc prereq [--check]                          what the command needs to
                                                 start, checked; Bare put in
                                                 place from the sources

@@ -16,7 +16,8 @@ everything else.
 
 ## Install
 
-`haicc-install.sh` carries the scripts and the pins, nothing else:
+`haicc-install.sh` carries the scripts, the pins and the list of the
+packages it takes (`packages`), nothing else:
 `--home=<folder>` is haicc's own folder, `~/.haicc` by default;
 `--bin=<folder>` is where the command is registered, not the install's
 own `bin/`. Then the sources:
@@ -27,9 +28,9 @@ downloaded over https, or a sources folder linked. The how-to `install`.
 | its own, in sh | |
 |---|---|
 | `haicc sources link <folder>` | a local folder linked as a source, not copied: Bare's runtime and the packages come from it |
-| `haicc sources download bare` | Bare's runtime fetched over https into haicc's own sources folder, checked against its pin |
-| `haicc sources download <org>...` | an organisation's packages fetched over https into the same folder, haiccing's and each platform's (`base-docs-haicc`, "Platforms"): from the latest release of its documentation package (`<org>/base-docs-<platform>`, haiccing's `base-docs-haicc`), which carries the organisation's packages: its manifest, each package's bundle and the addons (`addons.tar`), each checked against the manifest (sha256); the manifest written last; the folder registered in the internal list, `github:<org>` in the external. A package alone is not downloaded. `HAICC_RELEASES` names another base than `https://github.com` |
-| `haicc prereq [--check]` | what the command needs to start, checked: the platform, the tools, a source holding the app, Bare; Bare unpacked from the sources |
+| `haicc sources download bare` | Bare's runtime, npm's latest (`bare-runtime-<platform>`), fetched over https into haicc's own sources folder when its integrity differs from the file there, checked against it (sha512), kept under one name, no version (`holepunchto/bare-runtime-<platform>.tgz`) |
+| `haicc sources download <org>...` | an organisation's packages fetched over https into the same folder, haiccing's and each platform's (`base-docs-haicc`, "Platforms"): those the install lists (`packages`), each from the latest release of its own repository (`<org>/<package>`): its entry (`<package>.json`), its bundle, checked against the entry (sha256), its addons (`addons.tar`), each checked against its name; a listed package with no release of its own skipped, said; the organisation's manifest composed from the entries, written last; the folder registered in the internal list, `github:<org>` in the external. A package alone is not downloaded. `HAICC_RELEASES` names another base than `https://github.com` |
+| `haicc prereq [--check]` | what the command needs to start, checked: the platform, the tools, a source holding the app, Bare; Bare unpacked from the sources when it differs from the one in place (its tarball's sha512 kept beside it), the sources trusted |
 | `haicc --help` | these, then the app's when it can be started |
 
 Anything else goes to the app as it is typed: `<bare> <the app's bundle>
@@ -42,11 +43,12 @@ exits 3.
 ```
 ~/.haicc/
   bin/            the scripts
-  pins            the pinned Bare (a build a platform), the organisation, the app's package
+  pins            Bare's platforms, the organisation, the app's package
+  packages        the packages the install takes, a line each, names only
   sources.list    the internal list: the install's folders, what the platform reads
   external.list   the external list: a record of where each download came from (github:<org>), never read inside
   sources/        what haicc sources download fetched: Bare, the packages
-  bare/           Bare, unpacked by haicc prereq
+  bare/           Bare, unpacked by haicc prereq, its tarball's sha512 beside it
   work/           the app's work folder
     mrepos/       every mrepo, by its unique URI: the install's registry
     scripts/      the install's scripts: <org>/<package>/<name>.haicc, placed
@@ -59,22 +61,22 @@ exits 3.
 ## Network
 
 The download is the boundary process for the sources: it reaches the
-network, checks what it fetches (Bare by its pin, the packages by their
-manifest), and fills the sources folder; inside, the platform reads
-local folders only and trusts them. An install from a linked sources
-folder is offline and repeats exactly. Not air-gapped yet: a pair's
-container image (`docker run debian:bookworm-slim`) is pulled from
-inside.
+network, checks what it fetches (Bare by the registry's integrity, each
+package by its release's entry), and fills the sources folder; inside, the
+platform reads local folders only and trusts them. An install from a
+linked sources folder is offline and repeats exactly. Not air-gapped
+yet: a pair's container image (`docker run debian:bookworm-slim`) is
+pulled from inside.
 
 ## Platforms
 
-Two are pinned, `linux-x64` and `linux-arm64` (a Raspberry Pi, 64-bit):
-`pins` holds Bare's build for each (`BARE_<os>_<arch>_FILE`, `_URL`,
-`_SHA512`), and the scripts choose the machine's from `uname`
-(`bin/haicc-lib.sh`). `haicc sources download bare` fetches this
-machine's; `haicc prereq` puts it in place, or says the platform is not
-pinned. The packages' bundles are the same on both: each carries every
-pinned platform's native addons, and Bare loads its own.
+Two, `linux-x64` and `linux-arm64` (a Raspberry Pi, 64-bit): `pins`
+names them (`BARE_PLATFORMS`), Bare's build for each npm's latest
+`bare-runtime-<platform>`, and the scripts choose the machine's from
+`uname` (`bin/haicc-lib.sh`). `haicc sources download bare` fetches
+this machine's; `haicc prereq` puts it in place, or says the platform
+is not one of them. The packages' bundles are the same on both: each
+carries every platform's native addons, and Bare loads its own.
 
 ## Not yet
 
@@ -85,7 +87,7 @@ pinned platform's native addons, and Bare loads its own.
 
 ## Package
 
-- `bin/`: the scripts. `pins`: what they are pinned to.
-- `build.sh`: writes `haicc-install.sh` from `bin/` and `pins`. Run it
-  after a change to either.
+- `bin/`: the scripts. `pins`: what they are fixed to: Bare's platforms, the organisation, the app. `packages`: what an install takes, names only, each from its own latest release.
+- `build.sh`: writes `haicc-install.sh` from `bin/`, `pins` and
+  `packages`. Run it after a change to any of them.
 - `haicc-install.sh`: the installer, generated.

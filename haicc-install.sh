@@ -7,9 +7,10 @@
 #              ($HAICC_HOME, else ~/.haicc)
 #     --bin    where the command is registered, a folder on the PATH
 #              (/usr/local/bin when it can be written, else ~/.local/bin)
-# It carries the scripts and the pins only. Nothing is fetched: the sources
-# and Bare come next (haicc sources ..., haicc prereq). Run again, it
-# replaces the scripts and the pins and keeps everything else.
+# It carries the scripts, the pins and the list of the packages it takes
+# (packages) only. Nothing is fetched: the sources and Bare come next
+# (haicc sources ..., haicc prereq). Run again, it replaces the scripts,
+# the pins and the list and keeps everything else.
 set -eu
 home=${HAICC_HOME:-$HOME/.haicc}
 bin=
@@ -57,13 +58,16 @@ Before anything else, Bare and the sources:
 haicc sources link <folder>                     a local folder linked as a
                                                 source: Bare's runtime and
                                                 the packages come from it
-haicc sources download bare                     Bare's runtime fetched over
-                                                https, checked against its pin
+haicc sources download bare                     Bare's runtime, npm's latest,
+                                                fetched over https, checked
+                                                against the registry's
+                                                integrity
 haicc sources download <org>...                 an organisation's packages
-                                                fetched over https from their
-                                                releases, checked against its
-                                                manifest ($HAICC_ORG, and each
-                                                platform's)
+                                                the install lists (packages),
+                                                fetched over https, each from
+                                                its own release, checked
+                                                against its entry ($HAICC_ORG,
+                                                and each platform's)
 haicc prereq [--check]                          what the command needs to
                                                 start, checked; Bare put in
                                                 place from the sources
@@ -107,10 +111,10 @@ exec "$HAICC_BARE" "$bundle" /run "$@"
 HAICC_INSTALL_FILE_END
 cat > "$home/bin/haicc-lib.sh" <<'HAICC_INSTALL_FILE_END'
 # haicc-lib.sh: what the haicc scripts share; sourced, never run.
-#   HAICC_HOME   haicc's own folder: bin/, pins, sources.list, external.list,
-#                sources/, bare/
-# The pins (the pinned Bare, a build a platform, the organisation, the
-# app) come from $HAICC_HOME/pins; this machine's Bare chosen from them.
+#   HAICC_HOME   haicc's own folder: bin/, pins, packages, sources.list,
+#                external.list, sources/, bare/
+# The pins (Bare's platforms, the organisation, the app) come from
+# $HAICC_HOME/pins; this machine's Bare chosen from them.
 HAICC_HOME=${HAICC_HOME:-$(cd "$(dirname "$0")/.." && pwd)}
 . "$HAICC_HOME/pins"
 # The lists, a line a source: the internal, the install's folders, what the
@@ -145,12 +149,15 @@ platform () {
   case "$_m" in x86_64|amd64) _m=x64 ;; aarch64|arm64) _m=arm64 ;; esac
   printf '%s-%s\n' "$_s" "$_m"
 }
-# This machine's Bare, from the pins (a file, a url and a sha512 a platform,
-# BARE_<os>_<arch>_...): BARE_PLATFORM, BARE_FILE, BARE_URL, BARE_SHA512;
-# a platform not pinned: BARE_FILE empty.
+# This machine's Bare: its platform one of the pins' (BARE_PLATFORMS),
+# npm's package for it (BARE_PACKAGE, bare-runtime-<os>-<arch>) and its
+# file in the sources, one name, no version (BARE_FILE); a platform not
+# among them: both empty.
 BARE_PLATFORM=$(platform)
-case "$BARE_PLATFORM" in *[!a-z0-9-]*) _p=none ;; *) _p=$(printf '%s' "$BARE_PLATFORM" | tr - _) ;; esac
-eval "BARE_FILE=\${BARE_${_p}_FILE:-} BARE_URL=\${BARE_${_p}_URL:-} BARE_SHA512=\${BARE_${_p}_SHA512:-}"
+BARE_PACKAGE= BARE_FILE=
+case " $BARE_PLATFORMS " in
+  *" $BARE_PLATFORM "*) BARE_PACKAGE=bare-runtime-$BARE_PLATFORM; BARE_FILE=holepunchto/$BARE_PACKAGE.tgz ;;
+esac
 # What haicc sources download takes: bare, third-party, an organisation
 # (a name, <org>; a package is never downloaded alone).
 is_download () { case "$1" in bare|third-party) return 0 ;; ''|*[!a-z0-9-]*|-*) return 1 ;; [a-z]*) return 0 ;; *) return 1 ;; esac; }
@@ -163,13 +170,15 @@ cat > "$home/bin/haicc-prereq" <<'HAICC_INSTALL_FILE_END'
 #   haicc prereq --check   checked only, nothing changed
 # A line a prerequisite: ok, or missing with how to get it. Exit 0 when all
 # are there, 3 when one is missing.
-#   platform   this machine's, one Bare is pinned for (the pins: a build
-#              a platform; this machine's chosen)
+#   platform   this machine's, one of Bare's in the pins (a build a
+#              platform; this machine's chosen)
 #   tools      what the scripts use: tar, sha512sum
 #   sources    a folder registered that holds the app: its bundle, with its
 #              organisation's manifest
-#   bare       the pinned Bare, this platform's, in haicc's folder, as
-#              pinned (its tarball's sha512 recorded beside it)
+#   bare       this platform's Bare, in haicc's folder, as in the sources
+#              (its tarball's sha512 recorded beside it): put in place
+#              when the sources' differs; the sources trusted, not
+#              checked again
 set -u
 . "$(dirname "$0")/haicc-lib.sh"
 check=no
@@ -182,7 +191,7 @@ miss () { printf 'missing  %s\n' "$1"; missing=1; }
 
 # platform
 if [ -n "$BARE_FILE" ]; then ok "platform: $BARE_PLATFORM"
-else miss "platform: this is $BARE_PLATFORM, Bare is pinned for $BARE_PLATFORMS"; fi
+else miss "platform: this is $BARE_PLATFORM, Bare is taken for $BARE_PLATFORMS"; fi
 
 # tools
 for t in tar sha512sum; do
@@ -195,25 +204,29 @@ if [ -n "$app" ] && [ -f "$(dirname "$app")/manifest.json" ]; then ok "sources: 
 else miss "sources: no folder registered holds $HAICC_ORG/$APP_PACKAGE.bundle: the platform reads local folders only (haicc sources download $HAICC_ORG, or haicc sources link <folder>)"; fi
 
 # bare
+placed=$HAICC_HOME/bare/tarball.sha512
 if [ -z "$BARE_FILE" ]; then
-  miss "bare: none pinned for $BARE_PLATFORM"
-elif [ -x "$HAICC_BARE" ] && [ -f "$HAICC_HOME/bare/tarball.sha512" ] && [ "$(cat "$HAICC_HOME/bare/tarball.sha512")" = "$BARE_SHA512" ]; then
-  ok "bare: $BARE_VERSION, as pinned"
+  miss "bare: none for $BARE_PLATFORM"
 else
   tarball=$(in_sources "$BARE_FILE")
-  if [ -z "$tarball" ]; then miss "bare: $BARE_FILE in no source (haicc sources download bare, or link a folder that has it)"
-  elif [ "$(sha512_of "$tarball")" != "$BARE_SHA512" ]; then miss "bare: $tarball is not as pinned (sha512)"
-  elif [ "$check" = yes ]; then miss "bare: not put in place yet (haicc prereq)"
+  if [ -z "$tarball" ]; then
+    if [ -x "$HAICC_BARE" ] && [ -f "$placed" ]; then ok "bare: in place ($BARE_FILE in no source)"
+    else miss "bare: $BARE_FILE in no source (haicc sources download bare, or link a folder that has it)"; fi
   else
-    rm -rf "$HAICC_HOME/bare"
-    mkdir -p "$HAICC_HOME/bare"
-    if tar -xzf "$tarball" -C "$HAICC_HOME/bare" --strip-components=1 && [ -f "$HAICC_BARE" ]; then
-      chmod +x "$HAICC_BARE"
-      printf '%s\n' "$BARE_SHA512" > "$HAICC_HOME/bare/tarball.sha512"
-      ok "bare: $BARE_VERSION, put in place from $tarball"
+    sha=$(sha512_of "$tarball")
+    if [ -x "$HAICC_BARE" ] && [ -f "$placed" ] && [ "$(cat "$placed")" = "$sha" ]; then ok "bare: in place, as in the sources"
+    elif [ "$check" = yes ]; then miss "bare: not put in place yet (haicc prereq)"
     else
       rm -rf "$HAICC_HOME/bare"
-      miss "bare: $tarball could not be unpacked"
+      mkdir -p "$HAICC_HOME/bare"
+      if tar -xzf "$tarball" -C "$HAICC_HOME/bare" --strip-components=1 && [ -f "$HAICC_BARE" ]; then
+        chmod +x "$HAICC_BARE"
+        printf '%s\n' "$sha" > "$placed"
+        ok "bare: put in place from $tarball"
+      else
+        rm -rf "$HAICC_HOME/bare"
+        miss "bare: $tarball could not be unpacked"
+      fi
     fi
   fi
 fi
@@ -230,20 +243,26 @@ cat > "$home/bin/haicc-sources" <<'HAICC_INSTALL_FILE_END'
 #                                     .bundle, <org>/manifest.json, addons/)
 #                                     and the third-party components
 #   haicc sources download bare       Bare's runtime, this machine's
-#                                     platform's, fetched over https into
-#                                     haicc's own sources folder, checked
-#                                     against its pin; that folder linked
+#                                     platform's, npm's latest, fetched
+#                                     over https into haicc's own sources
+#                                     folder when its integrity differs
+#                                     from the file there, checked against
+#                                     it (sha512); kept under one name, no
+#                                     version; that folder linked
 #                                     (third-party: the same)
-#   haicc sources download <org>...   an organisation's packages fetched
-#                                     over https from its release into the
-#                                     same folder: the latest release of its
-#                                     documentation package (base-docs-
-#                                     <platform>: haiccing's base-docs-haicc)
-#                                     carries its manifest, each package's
-#                                     bundle (<package>.bundle) and the
-#                                     addons (addons.tar); each checked
-#                                     against the manifest
-#                                     (sha256); the manifest written last;
+#   haicc sources download <org>...   an organisation's packages the
+#                                     install lists ($HAICC_HOME/packages,
+#                                     beside pins) fetched over https into
+#                                     the same folder, each from its own
+#                                     latest release: its entry
+#                                     (<package>.json), its bundle
+#                                     (<package>.bundle), its addons
+#                                     (addons.tar); the bundle checked
+#                                     against its entry (sha256), an addon
+#                                     fetched against its name; a listed
+#                                     package with no release skipped, said;
+#                                     the organisation's manifest composed
+#                                     from the entries, written last;
 #                                     github:<org> registered, in the
 #                                     external list
 # The lists are the app's too, a line a source: the internal,
@@ -279,78 +298,132 @@ fetch () {
   done
 }
 
+# Where Bare's runtime comes from: npm's registry, its package's latest
+# (its metadata: dist.tarball, dist.integrity).
+registry=https://registry.npmjs.org
+# A field of the metadata, a string: its first value.
+field () { grep -o "\"$1\":\"[^\"]*\"" "$2" | head -n 1 | cut -d'"' -f4; }
+
 download_bare () {
-  command -v curl >/dev/null 2>&1 || fail "curl is needed to download" 3
-  [ -n "$BARE_FILE" ] || fail "no Bare pinned for this machine, $BARE_PLATFORM (pinned: $BARE_PLATFORMS)" 3
+  for t in curl base64 od; do command -v "$t" >/dev/null 2>&1 || fail "$t is needed to download" 3; done
+  [ -n "$BARE_FILE" ] || fail "no Bare for this machine, $BARE_PLATFORM (its platforms: $BARE_PLATFORMS)" 3
   to=$own/$BARE_FILE
-  if [ -f "$to" ] && [ "$(sha512_of "$to")" = "$BARE_SHA512" ]; then echo "bare: there, as pinned ($BARE_VERSION, $BARE_PLATFORM)"; return 0; fi
   mkdir -p "$(dirname "$to")"
-  echo "bare: fetching $BARE_URL"
-  fetch "$BARE_URL" "$to.part" || { rm -f "$to.part"; fail "could not fetch Bare's runtime: $BARE_URL" 3; }
-  [ "$(sha512_of "$to.part")" = "$BARE_SHA512" ] || { rm -f "$to.part"; fail "Bare's runtime is not as pinned (sha512): $BARE_URL" 3; }
+  meta=$registry/$BARE_PACKAGE/latest
+  fetch "$meta" "$to.json" || { rm -f "$to.json"; fail "could not fetch Bare's latest: $meta" 3; }
+  url=$(field tarball "$to.json"); integrity=$(field integrity "$to.json"); rm -f "$to.json"
+  case "$integrity" in sha512-?*) ;; *) fail "Bare's latest names no sha512 integrity: $meta" 3 ;; esac
+  sha=$(printf '%s' "${integrity#sha512-}" | base64 -d | od -An -v -tx1 | tr -d ' \n')
+  if [ -f "$to" ] && [ "$(sha512_of "$to")" = "$sha" ]; then echo "bare: there, npm's latest ($BARE_PLATFORM)"; return 0; fi
+  echo "bare: fetching $url"
+  fetch "$url" "$to.part" || { rm -f "$to.part"; fail "could not fetch Bare's runtime: $url" 3; }
+  [ "$(sha512_of "$to.part")" = "$sha" ] || { rm -f "$to.part"; fail "Bare's runtime is not as the registry says (sha512): $url" 3; }
   mv "$to.part" "$to"
-  echo "bare: downloaded, as pinned ($BARE_VERSION, $BARE_PLATFORM)"
+  echo "bare: downloaded, npm's latest ($BARE_PLATFORM)"
 }
 
 # Where the releases are: $HAICC_RELEASES/<org>/<repository>/releases/
 # latest/download/<file>, as on GitHub (another base, a file:// one, for a
 # test).
 releases=${HAICC_RELEASES:-https://github.com}
-# The repository whose latest release carries an organisation's packages:
-# its documentation package, base-docs-<platform>; haicc's own, base-docs-haicc.
-manifest_repo () { case "$1" in "$HAICC_ORG") echo base-docs-haicc ;; *) echo "base-docs-$1" ;; esac; }
 sha256_of () { sha256sum "$1" | cut -d' ' -f1; }
+# The packages an install takes ($HAICC_HOME/packages, a line a package,
+# <org>/<package>): an organisation's, sorted.
+listed () { [ -f "$HAICC_HOME/packages" ] && grep "^$1/[a-z0-9-]*$" "$HAICC_HOME/packages" | LC_ALL=C sort -u; }
 
-# The manifest (two spaces a level): a line a package (P <name> <file>
+# A package's entry (two spaces a level): its file, its sha256 (F <file>
 # <sha256>), then a line an addon (A <sha256>).
-entries () {
+entry () {
   awk '
-    /^    "[^"]+": \{$/ { split($0, q, "\""); name = q[2]; file = ""; sha = ""; inadd = 0; next }
-    inadd && /^      \]/ { inadd = 0; next }
-    inadd { split($0, q, "\""); adds = adds " " q[2]; next }
-    /^      "file": / { split($0, q, "\""); file = q[4] }
-    /^      "sha256": / { split($0, q, "\""); sha = q[4] }
-    /^      "addons": \[$/ { inadd = 1; adds = "" }
-    /^    \}/ { print "P", name, file, sha; n = split(adds, a, " "); for (i = 1; i <= n; i++) print "A", a[i]; adds = "" }
+    inadd && /^  \]/ { inadd = 0; next }
+    inadd { split($0, q, "\""); print "A", q[2]; next }
+    /^  "file": / { split($0, q, "\""); file = q[4] }
+    /^  "sha256": / { split($0, q, "\""); sha = q[4] }
+    /^  "addons": \[$/ { print "F", file, sha; inadd = 1 }
+    /^  "addons": \[\],?$/ { print "F", file, sha }
   ' "$1"
 }
 
+# A package's entry fetched: 0; its release not there (no <package>.json:
+# an HTTP 404; a file:// base's missing file, curl's 37): 4; any other
+# failure (another HTTP status, the network): 1.
+fetch_entry () {
+  rm -f "$2"
+  _c=$(curl -sSL --retry 3 --connect-timeout 20 -o "$2" -w '%{http_code}' "$1" 2>/dev/null); _s=$?
+  case "$_s:$_c" in
+    0:200|0:000) return 0 ;;
+    0:404|37:*) rm -f "$2"; return 4 ;;
+    *) rm -f "$2"; return 1 ;;
+  esac
+}
+
+# An organisation's set: each package it lists from its own latest release
+# ($releases/<org>/<package>/releases/latest/download/: <package>.json, its
+# manifest entry; <package>.bundle; addons.tar, its addons), checked here,
+# the boundary: the entry naming its own bundle and addons by sha256, the
+# bundle against the entry's sha256 (one there with it kept), each addon
+# fetched against its name (one there kept); a listed package with no
+# release of its own skipped, said; the organisation's manifest composed
+# from the entries, two spaces a level, written last.
 download_org () {
   org=$1
   command -v curl >/dev/null 2>&1 || fail "curl is needed to download" 3
   command -v sha256sum >/dev/null 2>&1 || fail "sha256sum is needed to download" 3
   tmp=$own/$org.part
-  rm -rf "$tmp"; mkdir -p "$tmp" "$own/$org" "$own/addons"
-  url=$releases/$org/$(manifest_repo "$org")/releases/latest/download/manifest.json
-  echo "$org: fetching its manifest, $url"
-  fetch "$url" "$tmp/manifest.json" || { rm -rf "$tmp"; fail "could not fetch the manifest: $url" 3; }
-  entries "$tmp/manifest.json" > "$tmp/entries"
-  grep -q '^P ' "$tmp/entries" || { rm -rf "$tmp"; fail "the manifest names no package: $url" 3; }
-  base=$releases/$org/$(manifest_repo "$org")/releases/latest/download
-  name=; got=no
-  while read -r kind a b c; do
-    if [ "$kind" = P ]; then
-      name=$a; pkg=${a#*/}; to=$own/$b
-      if [ -f "$to" ] && [ "$(sha256_of "$to")" = "$c" ]; then echo "$name: there"
-      else
-        fetch "$base/$pkg.bundle" "$to.part" || { rm -rf "$tmp" "$to.part"; fail "could not fetch $name: $base/$pkg.bundle" 3; }
-        [ "$(sha256_of "$to.part")" = "$c" ] || { rm -rf "$tmp" "$to.part"; fail "$name: not as the manifest says (sha256): $base/$pkg.bundle" 3; }
-        mv "$to.part" "$to"; echo "$name: fetched"
-      fi
+  rm -rf "$tmp"; mkdir -p "$tmp/in" "$own/$org" "$own/addons"
+  listed "$org" > "$tmp/listed"
+  [ -s "$tmp/listed" ] || { rm -rf "$tmp"; fail "$org: no package listed ($HAICC_HOME/packages)" 3; }
+  while read -r name; do
+    pkg=${name#*/}
+    base=$releases/$org/$pkg/releases/latest/download
+    fetch_entry "$base/$pkg.json" "$tmp/$pkg.json"; s=$?
+    if [ "$s" -eq 4 ]; then echo "$name: no release, skipped"; continue; fi
+    [ "$s" -eq 0 ] || { rm -rf "$tmp"; fail "could not fetch $name's entry: $base/$pkg.json" 3; }
+    entry "$tmp/$pkg.json" > "$tmp/$pkg.entry"
+    read -r kind file sha < "$tmp/$pkg.entry"
+    [ "$kind" = F ] && [ "$file" = "$name.bundle" ] && printf '%s' "$sha" | grep -qx '[0-9a-f]\{64\}' || { rm -rf "$tmp"; fail "$name: its entry names not its own bundle by sha256: $base/$pkg.json" 3; }
+    to=$own/$file
+    if [ -f "$to" ] && [ "$(sha256_of "$to")" = "$sha" ]; then echo "$name: there"
     else
-      [ -f "$own/addons/$a" ] && [ "$(sha256_of "$own/addons/$a")" = "$a" ] && continue
+      fetch "$base/$pkg.bundle" "$to.part" || { rm -rf "$tmp" "$to.part"; fail "could not fetch $name: $base/$pkg.bundle" 3; }
+      [ "$(sha256_of "$to.part")" = "$sha" ] || { rm -rf "$tmp" "$to.part"; fail "$name: not as the manifest says (sha256): $base/$pkg.bundle" 3; }
+      mv "$to.part" "$to"; echo "$name: fetched"
+    fi
+    got=no
+    grep '^A ' "$tmp/$pkg.entry" | while read -r kind a; do
+      printf '%s' "$a" | grep -qx '[0-9a-f]\{64\}' || { echo "$name: an addon not named by its sha256: $a" > "$tmp/failed"; break; }
+      [ -f "$own/addons/$a" ] && continue
       if [ "$got" = no ]; then
-        fetch "$base/addons.tar" "$tmp/addons.tar" || { rm -rf "$tmp"; fail "could not fetch the addons: $base/addons.tar" 3; }
-        mkdir -p "$tmp/x"; tar -xf "$tmp/addons.tar" -C "$tmp/x" --no-same-owner || { rm -rf "$tmp"; fail "the addons could not be unpacked: $base/addons.tar" 3; }
+        fetch "$base/addons.tar" "$tmp/$pkg.tar" || { echo "could not fetch $name's addons: $base/addons.tar" > "$tmp/failed"; break; }
+        mkdir -p "$tmp/$pkg.x"; tar -xf "$tmp/$pkg.tar" -C "$tmp/$pkg.x" --no-same-owner || { echo "$name's addons could not be unpacked: $base/addons.tar" > "$tmp/failed"; break; }
         got=yes
       fi
-      [ -f "$tmp/x/addons/$a" ] && [ "$(sha256_of "$tmp/x/addons/$a")" = "$a" ] || { rm -rf "$tmp"; fail "$name: an addon missing or not as named (sha256): $a in $base/addons.tar" 3; }
-      cp "$tmp/x/addons/$a" "$own/addons/$a.part" && mv "$own/addons/$a.part" "$own/addons/$a"
+      [ -f "$tmp/$pkg.x/addons/$a" ] && [ "$(sha256_of "$tmp/$pkg.x/addons/$a")" = "$a" ] || { echo "$name: an addon missing or not as named (sha256): $a in $base/addons.tar" > "$tmp/failed"; break; }
+      cp "$tmp/$pkg.x/addons/$a" "$own/addons/$a.part" && mv "$own/addons/$a.part" "$own/addons/$a"
+    done
+    [ ! -f "$tmp/failed" ] || { why=$(cat "$tmp/failed"); rm -rf "$tmp"; fail "$why" 3; }
+    # the entry as the manifest holds it: four spaces more
+    { printf '    "%s": ' "$name"; sed '1!s/^/    /' "$tmp/$pkg.json"; } > "$tmp/in/$pkg"
+  done < "$tmp/listed"
+  # the manifest: the entries, a comma between (none: an empty object)
+  {
+    if [ -n "$(ls "$tmp/in")" ]; then
+      printf '{\n  "packages": {\n'
+      first=yes
+      for f in $(ls "$tmp/in" | LC_ALL=C sort); do
+        [ "$first" = yes ] || printf ',\n'
+        first=no
+        # the entry, its last line without its newline (the comma after it)
+        awk 'NR > 1 { print prev } { prev = $0 } END { printf "%s", prev }' "$tmp/in/$f"
+      done
+      printf '\n  },\n  "depends": []\n}\n'
+    else
+      printf '{\n  "packages": {},\n  "depends": []\n}\n'
     fi
-  done < "$tmp/entries"
+  } > "$tmp/manifest.json"
   mv "$tmp/manifest.json" "$own/$org/manifest.json"
   rm -rf "$tmp"
-  echo "$org: downloaded, as its manifest says"
+  echo "$org: downloaded, each listed package from its own release"
 }
 
 cmd=${1:-}
@@ -379,23 +452,53 @@ case "$cmd" in
 esac
 HAICC_INSTALL_FILE_END
 cat > "$home/pins" <<'HAICC_INSTALL_FILE_END'
-# pins: what the haicc scripts are pinned to; sourced by them.
-# Bare's runtime, third party: the Bare the packages are built with,
-# written by their build from its lockfile; a build a platform
-# (BARE_<os>_<arch>_FILE, _URL, _SHA512), this machine's chosen by the
-# scripts (bin/haicc-lib.sh).
-BARE_VERSION=1.36.0
+# pins: what the haicc scripts are fixed to; sourced by them.
+# Bare's runtime, third party: the platforms it is taken for, a build a
+# platform, npm's latest (bare-runtime-<os>-<arch>), this machine's
+# chosen by the scripts (bin/haicc-lib.sh).
 BARE_PLATFORMS='linux-x64 linux-arm64'
-BARE_linux_x64_FILE=holepunchto/bare-runtime-linux-x64-1.36.0.tgz
-BARE_linux_x64_URL=https://registry.npmjs.org/bare-runtime-linux-x64/-/bare-runtime-linux-x64-1.36.0.tgz
-BARE_linux_x64_SHA512=3c1cb0a7b58e3408eeaac29ce153ea966af7dc88f8ba06cd3ddff1c3693020ee8ec6c5a1453dedd8790786fc928dac6aed1e850f26de73f7ef796d04701a4a41
-BARE_linux_arm64_FILE=holepunchto/bare-runtime-linux-arm64-1.36.0.tgz
-BARE_linux_arm64_URL=https://registry.npmjs.org/bare-runtime-linux-arm64/-/bare-runtime-linux-arm64-1.36.0.tgz
-BARE_linux_arm64_SHA512=754687f5fd84c0264e8c49b4483e472cf2ccc08103b3bd5d86af355c1ab3df2b2513184d85487679470107eba30ea31b3285e69b884d3a2bdc92e4088f6dc2ce
 # Ours: the organisation, and the app the command is: its package, run
 # with Bare from its bundle in the sources.
 HAICC_ORG=haiccing
 APP_PACKAGE=base-app-haicc
+HAICC_INSTALL_FILE_END
+cat > "$home/packages" <<'HAICC_INSTALL_FILE_END'
+# packages: what an install takes, a line a package (<org>/<package>), names
+# only; each from its own latest release (bin/haicc-sources, download <org>).
+haiccing/base-app-haicc
+haiccing/base-boot-boot
+haiccing/base-component-avro-registry
+haiccing/base-component-boot
+haiccing/base-component-docs
+haiccing/base-component-haicc
+haiccing/base-docs-avro
+haiccing/base-docs-haicc
+haiccing/base-docs-hdlc
+haiccing/base-docs-package
+haiccing/base-docs-roadmap
+haiccing/base-docs-uri
+haiccing/base-docs-vision
+haiccing/base-docs-xpath
+haiccing/base-engineering-cpi
+haiccing/base-package-boot
+haiccing/base-package-builder
+haiccing/base-package-container
+haiccing/base-package-crud
+haiccing/base-package-dispatch
+haiccing/base-package-haicc
+haiccing/base-package-haici
+haiccing/base-package-help
+haiccing/base-package-howto
+haiccing/base-package-info
+haiccing/base-package-protocol
+haiccing/base-package-rns
+haiccing/base-package-runtime
+haiccing/base-package-service
+haiccing/base-package-splectral
+haiccing/base-package-swarm
+haiccing/base-package-warm-boot
+haiccing/base-runtime-minimal
+haiccing/base-solution-workbench
 HAICC_INSTALL_FILE_END
 chmod +x "$home/bin/haicc"
 . "$home/pins"

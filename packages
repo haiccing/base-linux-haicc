@@ -1,0 +1,36 @@
+# packages: what an install takes, a line a package (<org>/<package>), names
+# only; each from its own latest release (bin/haicc-sources, download <org>).
+haiccing/base-app-haicc
+haiccing/base-boot-boot
+haiccing/base-component-avro-registry
+haiccing/base-component-boot
+haiccing/base-component-docs
+haiccing/base-component-haicc
+haiccing/base-docs-avro
+haiccing/base-docs-haicc
+haiccing/base-docs-hdlc
+haiccing/base-docs-package
+haiccing/base-docs-roadmap
+haiccing/base-docs-uri
+haiccing/base-docs-vision
+haiccing/base-docs-xpath
+haiccing/base-engineering-cpi
+haiccing/base-package-boot
+haiccing/base-package-builder
+haiccing/base-package-container
+haiccing/base-package-crud
+haiccing/base-package-dispatch
+haiccing/base-package-haicc
+haiccing/base-package-haici
+haiccing/base-package-help
+haiccing/base-package-howto
+haiccing/base-package-info
+haiccing/base-package-protocol
+haiccing/base-package-rns
+haiccing/base-package-runtime
+haiccing/base-package-service
+haiccing/base-package-splectral
+haiccing/base-package-swarm
+haiccing/base-package-warm-boot
+haiccing/base-runtime-minimal
+haiccing/base-solution-workbench

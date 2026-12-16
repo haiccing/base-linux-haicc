@@ -78,30 +78,30 @@ is "$out" "folder:$SOURCES
 github:$HAICC_ORG" "haicc sources link <folder>: the folder first, https the backup after it"
 haicc sources link "$T/nowhere" >/dev/null 2>&1; is $? 2 "a folder that is not there: not linked"
 
-# 5. the prerequisites: Bare unpacked from the sources, as pinned
+# 5. the prerequisites: Bare unpacked from the sources
 out=$(haicc prereq --check); is $? 3 "haicc prereq --check: Bare not in place yet, nothing changed"
 [ ! -e "$T/home/bare" ] && ok "nothing put in place by a check" || no "nothing put in place by a check"
 out=$(haicc prereq); is $? 0 "haicc prereq: all there"
-has "$out" "ok       bare: $BARE_VERSION, put in place from $SOURCES/$BARE_FILE" "Bare put in place from the sources"
-is "$("$T/home/bare/bin/bare" --version 2>/dev/null)" "v$BARE_VERSION" "the pinned Bare, running"
-is "$(cat "$T/home/bare/tarball.sha512")" "$BARE_SHA512" "its tarball's sha512 recorded: the pin"
+has "$out" "ok       bare: put in place from $SOURCES/$BARE_FILE" "Bare put in place from the sources"
+case "$("$T/home/bare/bin/bare" --version 2>/dev/null)" in v?*) ok "Bare, running" ;; *) no "Bare, running" ;; esac
+is "$(cat "$T/home/bare/tarball.sha512")" "$(sha512_of "$SOURCES/$BARE_FILE")" "its tarball's sha512 recorded beside it"
 out=$(haicc prereq --check); is $? 0 "haicc prereq --check: all there now"
-has "$out" "ok       bare: $BARE_VERSION, as pinned" "Bare there, as pinned: kept"
+has "$out" "ok       bare: in place, as in the sources" "Bare there, as in the sources: kept"
 
-# Bare chosen by machine: a build a platform pinned, each in the sources; a
+# Bare chosen by machine: a build a platform, each in the sources; a
 # machine of another platform (uname answering as it would) chooses its own,
-# one not pinned is said
+# one not among them is said
 for p in $BARE_PLATFORMS; do
-  eval "f=\${BARE_$(printf '%s' "$p" | tr - _)_FILE:-}"
-  [ -n "$f" ] && [ -f "$SOURCES/$f" ] && ok "Bare for $p: pinned, in the sources" || no "Bare for $p: pinned, in the sources" "$f"
+  f=holepunchto/bare-runtime-$p.tgz
+  [ -f "$SOURCES/$f" ] && ok "Bare for $p: in the sources" || no "Bare for $p: in the sources" "$f"
 done
 mkdir -p "$T/uname"
 printf '#!/bin/sh\ncase "$1" in -m) echo "$UNAME_M" ;; *) echo Linux ;; esac\n' > "$T/uname/uname"; chmod +x "$T/uname/uname"
 out=$(UNAME_M=aarch64 PATH=$T/uname:$PATH haicc prereq --check)
-has "$out" "ok       platform: linux-arm64" "an aarch64 machine: linux-arm64, pinned"
+has "$out" "ok       platform: linux-arm64" "an aarch64 machine: linux-arm64, one of them"
 has "$out" "missing  bare: not put in place yet" "its own Bare chosen: in the sources, not the one in place"
-out=$(UNAME_M=riscv64 PATH=$T/uname:$PATH haicc prereq --check); is $? 3 "a machine of a platform not pinned: exit 3"
-has "$out" "missing  platform: this is linux-riscv64, Bare is pinned for $BARE_PLATFORMS" "said, with the platforms pinned"
+out=$(UNAME_M=riscv64 PATH=$T/uname:$PATH haicc prereq --check); is $? 3 "a machine of a platform not among them: exit 3"
+has "$out" "missing  platform: this is linux-riscv64, Bare is taken for $BARE_PLATFORMS" "said, with the platforms"
 
 # from here the command is the app, run with the Bare just put in place
 out=$(haicc --help); is $? 0 "haicc --help, Bare there"
@@ -124,34 +124,34 @@ haicc sources https >/dev/null; haicc sources link "$SOURCES" >/dev/null
 is "$(haicc sources | wc -l | tr -d ' ')" 2 "https back on; a folder linked twice is listed once"
 # our packages downloaded from their releases, in sh, into another
 # install: a copy of the releases' layout made from the sources
-# (HAICC_RELEASES, file://), <org>/<repository>; an organisation's manifest
-# an asset of its documentation package's latest release (haiccing's
-# base-docs-haicc, splectral's base-docs-splectral), each package at its
-# own release, r-<its commit>; its addons, all of them
+# (HAICC_RELEASES, file://), each package its own latest release,
+# <org>/<package>/releases/latest/download/: its entry (<package>.json, the
+# sources' manifest's), its bundle, its addons (addons.tar); the install's
+# packages (its list, beside pins) every package of the two manifests
 rel=$T/releases
-(cd "$SOURCES" && tar -cf "$T/addons.tar" addons)
 : > "$T/released"
 for org in "$HAICC_ORG" splectral; do
-  case "$org" in "$HAICC_ORG") docs=base-docs-haicc ;; *) docs=base-docs-$org ;; esac
-  mkdir -p "$rel/$org/$docs/releases/latest/download"
-  cp "$SOURCES/$org/manifest.json" "$rel/$org/$docs/releases/latest/download/"
-  sed -n 's/^      "file": "\(.*\)",$/\1/p; s/^      "commit": "\(.......\).*/\1/p' "$SOURCES/$org/manifest.json" | paste - - >> "$T/released"
+  sed -n 's/^      "file": "\(.*\)",$/\1/p' "$SOURCES/$org/manifest.json" >> "$T/released"
 done
-while read -r f c; do
-  p=$(basename "$f" .bundle); d=$rel/$(dirname "$f")/$p/releases/download/r-$c
-  mkdir -p "$d"; cp "$SOURCES/$f" "$d/"; cp "$T/addons.tar" "$d/$p-addons.tar"
+while read -r f; do
+  name=${f%.bundle}; org=${name%%/*}; p=${name#*/}; d=$rel/$org/$p/releases/latest/download
+  mkdir -p "$d/x/addons"
+  awk -v n="    \"$name\": {" '$0 == n { on = 1; print "{"; next } on && /^    \}/ { print "}"; exit } on { sub(/^    /, ""); print }' "$SOURCES/$org/manifest.json" > "$d/$p.json"
+  cp "$SOURCES/$f" "$d/"
+  sed -n 's/^    "\([0-9a-f]\{64\}\)",\{0,1\}$/\1/p' "$d/$p.json" | while read -r a; do cp "$SOURCES/addons/$a" "$d/x/addons/"; done
+  tar -cf "$d/addons.tar" -C "$d/x" addons; rm -rf "$d/x"
 done < "$T/released"
-tag=r-$(sed -n "s|^$HAICC_ORG/$APP_PACKAGE.bundle\t||p" "$T/released")
-app=$rel/$HAICC_ORG/$APP_PACKAGE/releases/download/$tag/$APP_PACKAGE.bundle
+app=$rel/$HAICC_ORG/$APP_PACKAGE/releases/latest/download/$APP_PACKAGE.bundle
 sh "$pkg/haicc-install.sh" --home="$T/dl" --bin="$T/dlbin" >/dev/null 2>&1
+sed 's/\.bundle$//' "$T/released" > "$T/dl/packages"
 out=$(HAICC_RELEASES=file://$rel "$T/dlbin/haicc" sources download "$HAICC_ORG" splectral 2>&1)
-is $? 0 "haicc sources download $HAICC_ORG splectral: two organisations' packages fetched from their releases"
-has "$out" "$HAICC_ORG/$APP_PACKAGE: fetched ($tag)" "each from its own release, r-<commit>"
-has "$out" "splectral: downloaded, as its manifest says" "a platform's organisation as haicc's own"
+is $? 0 "haicc sources download $HAICC_ORG splectral: two organisations' packages fetched, each from its own release"
+has "$out" "$HAICC_ORG/$APP_PACKAGE: fetched" "each fetched"
+has "$out" "splectral: downloaded, each package from its own release" "a platform's organisation as haicc's own"
 for org in "$HAICC_ORG" splectral; do
-  cmp -s "$T/dl/sources/$org/manifest.json" "$SOURCES/$org/manifest.json" && ok "$org's manifest written, as published" || no "$org's manifest written, as published"
+  cmp -s "$T/dl/sources/$org/manifest.json" "$SOURCES/$org/manifest.json" && ok "$org's manifest composed from the entries, as the sources'" || no "$org's manifest composed from the entries, as the sources'"
 done
-same=yes; while read -r f c; do cmp -s "$SOURCES/$f" "$T/dl/sources/$f" || same=no; done < "$T/released"
+same=yes; while read -r f; do cmp -s "$SOURCES/$f" "$T/dl/sources/$f" || same=no; done < "$T/released"
 is "$same" yes "every bundle there, as in the sources"
 is "$(ls "$T/dl/sources/addons" | wc -l | tr -d ' ')" "$(cat "$SOURCES/$HAICC_ORG/manifest.json" "$SOURCES/splectral/manifest.json" | sed -n 's/^        "\([0-9a-f]\{64\}\)",\{0,1\}$/\1/p' | sort -u | wc -l | tr -d ' ')" "every addon the manifests name there"
 has "$(cat "$T/dl/sources.list")" "github:splectral" "each organisation downloaded: its https registered"
@@ -169,8 +169,8 @@ is $? 3 "a bundle not as its manifest says: exit 3"
 has "$out" "not as the manifest says (sha256)" "said"
 [ ! -e "$T/dl/sources/$HAICC_ORG/$APP_PACKAGE.bundle" ] && ok "and not kept" || no "and not kept"
 out=$(HAICC_RELEASES=file://$T/nowhere "$T/dlbin/haicc" sources download "$HAICC_ORG" 2>&1)
-is $? 3 "no manifest to fetch: exit 3"
-has "$out" "could not fetch the manifest" "said"
+is $? 3 "no entry to fetch: exit 3"
+has "$out" "could not fetch $HAICC_ORG/" "said"
 HAICC_RELEASES=file://$T/nowhere haicc sources download nosuch >/dev/null 2>&1; is $? 3 "nothing to download by that name: exit 3"
 
 # 6. the boot: the boot mrepo at the root, its runtime started, nothing deployed
